@@ -1,140 +1,133 @@
 (function () {
   var grid = document.getElementById('travelGalleryGrid');
-  var prevBtn = document.getElementById('travelGalleryPrev');
-  var nextBtn = document.getElementById('travelGalleryNext');
-  var info = document.getElementById('travelGalleryInfo');
-  if (!grid || !prevBtn || !nextBtn || !info) return;
+  var LB = window.PhotoLightbox;
+  if (!grid || !LB || !window.PhotoMosaic) return;
 
-  var pageSize = 10;
-  var currentPage = 1;
+  var emptyEl = document.getElementById('travelGalleryEmpty');
+  var moreBtn = document.getElementById('travelGalleryMore');
+  var sentinel = document.getElementById('travelGallerySentinel');
+  var escapeHtml = LB.escapeHtml;
+
   var items = [];
-  var sharedUI = window.PhotoMapSharedUI || null;
 
-  function pad2(n) {
-    return String(n).padStart(2, '0');
+  function photoKey(photo) {
+    return String(photo.name || photo.id);
   }
 
-  function formatShotTime(shotTime) {
-    if (!shotTime) return '';
-    var d = new Date(shotTime);
-    if (isNaN(d.getTime())) return '';
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  /* ---------- batched render ----------
+   * Photos are rendered in batches. Each batch is its own mosaic block, packed
+   * independently, so appending a batch never moves tiles already on screen.
+   * The next batch loads when the sentinel nears the viewport (or via the
+   * "Load more" button). */
+
+  var BATCH_SIZE = 24;
+  var rendered = 0;
+  var observer = null;
+
+  function figureHtml(photo, i) {
+    var place = photo.place_name || '';
+    var date = LB.formatDate(photo.shot_time);
+    var ar = photo.width && photo.height ? photo.width / photo.height : 1.5;
+    return (
+      '<figure tabindex="0" data-index="' + i + '" data-ar="' + ar + '">' +
+        '<img src="' + escapeHtml(photo.photo_src) + '" alt="' + escapeHtml(place || photo.name || 'photo') + '" loading="lazy" decoding="async">' +
+        '<figcaption>' + escapeHtml(place) + (date ? '<span>' + escapeHtml(date) + '</span>' : '') + '</figcaption>' +
+      '</figure>'
+    );
   }
 
-  function formatExposure(value) {
-    var num = Number(value);
-    if (!isFinite(num) || num <= 0) return '';
-    if (num >= 1) return num.toFixed(1).replace(/\.0$/, '') + 's';
-    var inv = Math.round(1 / num);
-    if (inv > 0) return '1/' + inv + 's';
-    return num.toFixed(4).replace(/0+$/, '').replace(/\.$/, '') + 's';
-  }
-
-  function formatFNumber(value) {
-    var num = Number(value);
-    if (!isFinite(num) || num <= 0) return '';
-    return 'f/' + num.toFixed(1).replace(/\.0$/, '');
-  }
-
-  function formatFocalLength(value) {
-    var num = Number(value);
-    if (!isFinite(num) || num <= 0) return '';
-    return num.toFixed(1).replace(/\.0$/, '') + 'mm';
-  }
-
-  function getMetaText(photo) {
-    if (sharedUI && typeof sharedUI.buildMetaText === 'function') {
-      return sharedUI.buildMetaText(photo || {});
+  function updateMore() {
+    var left = items.length - rendered;
+    if (moreBtn) {
+      moreBtn.hidden = left <= 0;
+      moreBtn.textContent = 'Load more (' + left + ' left)';
     }
-    var parts = [];
-    var shot = formatShotTime(photo.shot_time);
-    var camera = photo.camera_model || '';
-    var lens = formatFocalLength(photo.focal_length);
-    var fNumber = formatFNumber(photo.f_number);
-    var exposure = formatExposure(photo.exposure_time);
-    var iso = photo.iso ? 'ISO ' + photo.iso : '';
-
-    if (shot) parts.push(shot);
-    if (camera) parts.push(camera);
-    if (lens) parts.push(lens);
-    if (fNumber) parts.push(fNumber);
-    if (exposure) parts.push(exposure);
-    if (iso) parts.push(iso);
-
-    return parts.join(' | ');
+    if (left <= 0 && observer) {
+      observer.disconnect();
+      observer = null;
+    }
   }
 
-  function escapeHtml(text) {
-    return String(text == null ? '' : text)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/\"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  function renderNextBatch() {
+    if (rendered >= items.length) return;
+    var end = Math.min(rendered + BATCH_SIZE, items.length);
+    var block = document.createElement('div');
+    block.className = 'travel-mosaic';
+    var html = '';
+    for (var i = rendered; i < end; i++) html += figureHtml(items[i], i);
+    block.innerHTML = html;
+    grid.appendChild(block);
+    pack(block);
+    rendered = end;
+    updateMore();
   }
 
-  function renderPage(page) {
-    var totalPages = Math.max(1, Math.ceil(items.length / pageSize));
-    currentPage = Math.min(Math.max(1, page), totalPages);
+  function render() {
+    if (emptyEl) emptyEl.hidden = items.length > 0;
+    grid.innerHTML = '';
+    rendered = 0;
+    renderNextBatch();
 
-    var start = (currentPage - 1) * pageSize;
-    var end = Math.min(start + pageSize, items.length);
-    var pageItems = items.slice(start, end);
+    if (sentinel && 'IntersectionObserver' in window) {
+      observer = new IntersectionObserver(function (entries) {
+        if (entries.some(function (e) { return e.isIntersecting; })) renderNextBatch();
+      }, { rootMargin: '600px 0px' });
+      observer.observe(sentinel);
+    }
+    updateMore();
+  }
 
-    grid.innerHTML = pageItems.map(function (photo) {
-      var cardHtml = '';
-      if (sharedUI && typeof sharedUI.buildPhotoFrameHtml === 'function') {
-        cardHtml = sharedUI.buildPhotoFrameHtml(photo, { imgLoading: 'lazy', imgDecoding: 'async' });
+  /* ---------- mosaic layout (photo-mosaic.js) ---------- */
+
+  var lastCols = 0;
+  function currentCols() {
+    // 12 columns on wide containers (about four photos per row), 6 on phones.
+    return grid.clientWidth < 560 ? 6 : 12;
+  }
+
+  function pack(block) {
+    lastCols = currentCols();
+    window.PhotoMosaic.pack(block, lastCols);
+  }
+
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      if (currentCols() !== lastCols) {
+        Array.prototype.forEach.call(grid.querySelectorAll('.travel-mosaic'), pack);
       }
-      if (!cardHtml) {
-        var title = photo.name || 'photo';
-        var place = photo.place_name || 'Unknown place';
-        var src = photo.photo_src || '';
-        var meta = getMetaText(photo);
-        cardHtml =
-          '<div class="photo-map-frame">' +
-            '<img class="photo-map-img" loading="lazy" decoding="async" src="' + escapeHtml(src) + '" alt="' + escapeHtml(title) + '">' +
-            '<p class="photo-map-place">' + escapeHtml(place) + '</p>' +
-            '<p class="photo-map-meta">' + escapeHtml(meta) + '</p>' +
-          '</div>';
-      }
-      return (
-        '<article class="travel-gallery-item" data-photo-id="' + escapeHtml(photo.id) + '">' +
-          cardHtml +
-        '</article>'
-      );
-    }).join('');
-
-    info.textContent = 'Page ' + currentPage + ' / ' + totalPages;
-    prevBtn.disabled = currentPage <= 1;
-    nextBtn.disabled = currentPage >= totalPages;
-  }
-
-  prevBtn.addEventListener('click', function () {
-    renderPage(currentPage - 1);
+    }, 150);
   });
 
-  nextBtn.addEventListener('click', function () {
-    renderPage(currentPage + 1);
-  });
+  /* ---------- lightbox ---------- */
 
-  grid.addEventListener('click', function (evt) {
-    var item = evt.target && evt.target.closest ? evt.target.closest('.travel-gallery-item') : null;
-    if (!item) return;
-    var id = Number(item.getAttribute('data-photo-id'));
-    if (!isFinite(id)) return;
-    var photo = items.find(function (entry) {
-      return Number(entry && entry.id) === id;
+  function open(i) {
+    LB.open(items, i, {
+      onChange: function (p) {
+        history.replaceState(null, '', '#' + encodeURIComponent(photoKey(p)));
+      },
+      onClose: function () {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
     });
-    if (!photo) return;
-    if (sharedUI && typeof sharedUI.showModalHtml === 'function' && typeof sharedUI.buildPhotoFrameHtml === 'function') {
-      var html = '<div class="photo-map-cluster-item photo-map-cluster-item-card">' + sharedUI.buildPhotoFrameHtml(photo, { layout: 'card' }) + '</div>';
-      sharedUI.showModalHtml(html);
-      return;
-    }
+  }
+
+  grid.addEventListener('click', function (e) {
+    var f = e.target && e.target.closest ? e.target.closest('figure') : null;
+    if (f) open(Number(f.getAttribute('data-index')));
+  });
+  grid.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var f = e.target && e.target.closest ? e.target.closest('figure') : null;
+    if (f) open(Number(f.getAttribute('data-index')));
   });
 
-  fetch('/assets/maps/locations.json', { cache: 'no-store' })
+  if (moreBtn) moreBtn.addEventListener('click', renderNextBatch);
+
+  /* ---------- data ---------- */
+
+  fetch('/assets/maps/locations.json')
     .then(function (res) {
       if (!res.ok) throw new Error('Failed to load locations.json');
       return res.json();
@@ -146,12 +139,20 @@
         var tb = b && b.shot_time ? new Date(b.shot_time).getTime() : 0;
         return tb - ta;
       });
-      renderPage(1);
+      render();
+      // Deep link: /travel/#<photo-name> opens that photo.
+      var hash = decodeURIComponent(location.hash.slice(1));
+      if (hash) {
+        var at = items.findIndex(function (p) { return photoKey(p) === hash; });
+        if (at >= 0) open(at);
+      }
     })
     .catch(function () {
-      grid.innerHTML = '<p class="photo-map-empty">Failed to load gallery data.</p>';
-      info.textContent = 'Page 0 / 0';
-      prevBtn.disabled = true;
-      nextBtn.disabled = true;
+      grid.innerHTML = '';
+      if (moreBtn) moreBtn.hidden = true;
+      if (emptyEl) {
+        emptyEl.textContent = 'Failed to load gallery data.';
+        emptyEl.hidden = false;
+      }
     });
 })();

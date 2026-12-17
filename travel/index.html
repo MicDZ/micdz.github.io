@@ -166,33 +166,22 @@
   
   
   
-<p>I enjoy traveling and photography. The map below is interactive, and the full gallery is paginated to keep loading fast.</p>
+<p>I enjoy traveling and photography. Drag the map to explore and click a pin to see the photos taken there; click any photo in the gallery to view it full size.</p>
 <div class="photo-map-section travel-map-section">
-  <button type="button" class="photo-map-reset" data-map-action="back-world-inner" aria-hidden="true" aria-label="Back to World">←</button>
-  <div id="photoMapWorld" class="photo-map photo-map-pane is-active" data-locations-url="/assets/maps/locations.json" data-china-geo-url="/js/china-provinces-simplified.json"></div>
-  <div id="photoMapAmericas" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapCalifornia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapNevada" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapNewYork" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapDC" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapEastAsia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapSoutheastAsia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapEurope" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div id="photoMapMiddleEast" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-  <div class="photo-map-note">Hover a pin to preview a photo.</div>
+  <div id="photoMap" class="photo-map" data-locations-url="/assets/maps/locations.json" data-vendor-base="/assets/vendor/map/"></div>
 </div>
 <hr>
 <div class="travel-gallery-wrap">
-  <div id="travelGalleryGrid" class="travel-gallery-grid" aria-live="polite"></div>
-  <div class="travel-gallery-pagination">
-    <button id="travelGalleryPrev" class="travel-gallery-btn" type="button">Prev</button>
-    <span id="travelGalleryInfo" class="travel-gallery-info">Page 1 / 1</span>
-    <button id="travelGalleryNext" class="travel-gallery-btn" type="button">Next</button>
-  </div>
+  <div class="travel-gallery-title">Through the Lens</div>
+  <div class="travel-mosaic-wrap"><div id="travelGalleryGrid" class="travel-mosaic-stack" aria-live="polite"></div></div>
+  <div id="travelGallerySentinel" class="travel-gallery-sentinel" aria-hidden="true"></div>
+  <div class="travel-gallery-more"><button type="button" id="travelGalleryMore" class="travel-gallery-more-btn" hidden="">Load more</button></div>
+  <p id="travelGalleryEmpty" class="travel-gallery-empty" hidden="">No photos yet.</p>
 </div>
-<script defer="" src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js"></script>
-<script defer="" src="https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js"></script>
-<script defer="" src="https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.world.min.js"></script>
+<script defer="" src="/assets/vendor/map/d3.min.js"></script>
+<script defer="" src="/assets/vendor/map/topojson-client.min.js"></script>
+<script defer="" src="/js/photo-lightbox.js"></script>
+<script defer="" src="/js/photo-mosaic.js"></script>
 <script defer="" src="/js/photo-map.js"></script>
 <script defer="" src="/js/travel-gallery.js"></script>
 

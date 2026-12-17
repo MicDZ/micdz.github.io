@@ -1189,20 +1189,29 @@
   <h2>My Free/Busy Hours <span class="calendar-tz">(Default time zone)</span></h2>
 
     <div class="calendar-controls">
-      <div class="calendar-options is-hidden" id="calendarOptions">
-        <div class="calendar-navs">
-          <button id="calendarPrevBtn" class="calendar-nav" type="button">Pre</button>
-          <button id="calendarNextBtn" class="calendar-nav" type="button">Next</button>
+      <div class="calendar-options" id="calendarOptions">
+        <div class="calendar-navs" role="group" aria-label="Week">
+          <button id="calendarPrevBtn" class="calendar-nav" type="button" aria-label="Previous week">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </button>
+          <button id="calendarTodayBtn" class="calendar-nav calendar-nav-today" type="button">This week</button>
+          <button id="calendarNextBtn" class="calendar-nav" type="button" aria-label="Next week">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </button>
         </div>
+        <span class="calendar-week-label" id="calendarWeekLabel" aria-live="polite"></span>
         <label class="calendar-tz-toggle">
-          <input id="calendarTzToggle" type="checkbox">
+          <input id="calendarTzToggle" type="checkbox" role="switch">
+          <span class="calendar-switch" aria-hidden="true"></span>
           <span>Use my time zone</span>
         </label>
       </div>
-      <a id="calendarToggleBtn" class="toggle-link">Click to view calendar</a>
+      <a id="calendarToggleBtn" class="toggle-link" href="#" role="button">Show full day</a>
     </div>
 
-    <div class="weekly-calendar is-hidden" id="weeklyCalendar" data-ics-url="https://hanzhou.dev/automation/source/assets/calendar.ics" data-contact-email="me@hanzhou.dev" data-github-user="micdz" data-amap-key="59af45e89f3334806e46d2e9dfb3328e" data-baidu-ak=""></div>
+    <div class="calendar-shell is-collapsible" id="calendarShell">
+      <div class="weekly-calendar" id="weeklyCalendar" data-ics-url="https://hanzhou.dev/automation/source/assets/calendar.ics" data-contact-email="me@hanzhou.dev" data-github-user="micdz" data-amap-key="59af45e89f3334806e46d2e9dfb3328e" data-baidu-ak=""></div>
+    </div>
   
     <hr>
     
@@ -1210,18 +1219,17 @@
     I really enjoy traveling and taking photos. I created an interactive travel map to showcase some of my favorite travel memories.
      You can also view the map and photos on a separate page <a href="/travel">here</a>.
       <div class="photo-map-section">
-        <button type="button" class="photo-map-reset" data-map-action="back-world-inner" aria-hidden="true" aria-label="Back to World">←</button>
-        <div id="photoMapWorld" class="photo-map photo-map-pane is-active" data-locations-url="/assets/maps/locations.json" data-china-geo-url="/js/china-provinces-simplified.json"></div>
-        <div id="photoMapAmericas" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapCalifornia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapNevada" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapNewYork" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapDC" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapEastAsia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapSoutheastAsia" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapEurope" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div id="photoMapMiddleEast" class="photo-map photo-map-pane" data-locations-url="/assets/maps/locations.json"></div>
-        <div class="photo-map-note">Hover a pin to preview a photo.</div>
+        <div id="photoMap" class="photo-map is-collapsible" data-locations-url="/assets/maps/locations.json" data-vendor-base="/assets/vendor/map/"></div>
+      </div>
+
+      <div class="home-photos">
+        <div class="home-photos-head">
+          <span class="home-photos-title">Through the Lens</span>
+          <a class="home-photos-all" href="/travel/">All photos →</a>
+        </div>
+        <div class="travel-mosaic-wrap">
+          <div id="homePhotosGrid" class="travel-mosaic home-mosaic" data-locations-url="/assets/maps/locations.json"></div>
+        </div>
       </div>
 
       <script>
@@ -1230,10 +1238,12 @@
           if (!section) return;
           var loaded = false;
           var scripts = [
-            'https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js',
-            'https://cdnjs.cloudflare.com/ajax/libs/topojson/1.6.9/topojson.min.js',
-            'https://cdnjs.cloudflare.com/ajax/libs/datamaps/0.5.9/datamaps.world.min.js',
-            '/js/photo-map.js'
+            '/assets/vendor/map/d3.min.js',
+            '/assets/vendor/map/topojson-client.min.js',
+            '/js/photo-lightbox.js',
+            '/js/photo-mosaic.js',
+            '/js/photo-map.js',
+            '/js/home-photos.js'
           ];
           function loadScript(src) {
             return new Promise(function (resolve, reject) {

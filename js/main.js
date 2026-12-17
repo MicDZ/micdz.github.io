@@ -782,47 +782,352 @@
     updateNextButton(weekStart);
   }
 
-  function buildMailtoLink(dateObj) {
-    const email = (container.dataset.contactEmail || '').trim();
-    const dateStr = formatDateISO(dateObj);
-    const timeStr = formatTime(dateObj);
-    const tzLabel = timeZone;
-    const subject = `Time request: ${dateStr} ${timeStr} (${tzLabel})`;
-    const body = [
-      'Hello,',
-      '',
-      `I would like to request this time: ${dateStr} ${timeStr} (${tzLabel}).`,
-      '',
-      'Topic:',
-      'Duration:',
-      'Additional notes:',
-      '',
-      'Best,',
-      ''
-    ].join('\n');
+  /* ---------- request a time: drag to select, name it, send by email ----------
+   * Mouse / pen: press and drag down a day column to select a range (15-min
+   * steps); a plain click selects one hour. Touch: tap a slot to select an hour
+   * (dragging still scrolls the page). A small form then lets the visitor adjust
+   * the times, name the event and add notes; confirming opens their mail app
+   * with everything filled in. */
 
-    return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const SNAP_MINUTES = 15;
+  const contactEmail = (container.dataset.contactEmail || '').trim();
+  const shell = document.getElementById('calendarShell');
+  let selection = null;   // { dayIndex, startMin, endMin } minutes from local midnight
+  let selectionEl = null;
+  let requestEl = null;
+  let selectionCols = null;
+
+  function fmtMinutes(m) {
+    const h = Math.floor(m / 60);
+    return `${pad(h)}:${pad(m % 60)}`;
   }
 
-  function addClickToEmail(dayCols, weekStart) {
-    if (!(container.dataset.contactEmail || '').trim()) return;
+  function parseTimeInput(value) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(value || '');
+    if (!match) return null;
+    const m = Number(match[1]) * 60 + Number(match[2]);
+    return m >= 0 && m <= 24 * 60 ? m : null;
+  }
+
+  function formatDuration(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 min';
+  }
+
+  function minutesAt(col, clientY, mode) {
+    const rect = col.getBoundingClientRect();
+    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const raw = startHour * 60 + (y / slotHeight) * 60;
+    const snapped = (mode === 'floor' ? Math.floor : Math.round)(raw / SNAP_MINUTES) * SNAP_MINUTES;
+    return Math.max(startHour * 60, Math.min(endHour * 60, snapped));
+  }
+
+  function oneHourAt(startMin) {
+    const lo = startHour * 60;
+    const hi = endHour * 60;
+    let start = Math.max(lo, Math.min(startMin, hi - SNAP_MINUTES));
+    let end = Math.min(hi, start + 60);
+    if (end - start < 60) start = Math.max(lo, end - 60);
+    return { startMin: start, endMin: end };
+  }
+
+  function drawSelection() {
+    if (!selection || !selectionCols) {
+      if (selectionEl) selectionEl.remove();
+      selectionEl = null;
+      return;
+    }
+    const col = selectionCols[selection.dayIndex];
+    if (!col) return;
+    if (!selectionEl || selectionEl.parentNode !== col) {
+      if (selectionEl) selectionEl.remove();
+      selectionEl = document.createElement('div');
+      selectionEl.className = 'calendar-selection';
+      selectionEl.innerHTML = '<span class="calendar-selection-time"></span>';
+      col.appendChild(selectionEl);
+    }
+    // Clamp to the visible hours (times typed into the form may lie outside).
+    const lo = startHour * 60;
+    const hi = endHour * 60;
+    const a = Math.max(lo, Math.min(hi, selection.startMin));
+    const b = Math.max(lo, Math.min(hi, selection.endMin));
+    selectionEl.hidden = b <= a;
+    selectionEl.style.top = `${((a - lo) / 60) * slotHeight}px`;
+    selectionEl.style.height = `${Math.max(14, ((b - a) / 60) * slotHeight)}px`;
+    selectionEl.querySelector('.calendar-selection-time').textContent =
+      `${fmtMinutes(selection.startMin)} – ${fmtMinutes(selection.endMin)}`;
+  }
+
+  function clearSelection() {
+    closeRequest();
+    selection = null;
+    drawSelection();
+  }
+
+  function selectionDate() {
+    return addDays(currentWeekStart, selection.dayIndex);
+  }
+
+  // Busy / rest events overlapping the selection, and whether it is in the past.
+  function selectionIssues() {
+    const day = selectionDate();
+    const startMs = day.getTime() + selection.startMin * 60000;
+    const endMs = day.getTime() + selection.endMin * 60000;
+    const overlapping = getEventsInRange(startMs, endMs).filter((ev) => ev.zonedStartMs < endMs && ev.zonedEndMs > startMs);
+    return {
+      past: endMs <= toZonedDate(new Date()).getTime(),
+      busy: overlapping.some((ev) => !ev.isRest),
+      rest: overlapping.some((ev) => ev.isRest)
+    };
+  }
+
+  // Wall-clock time in `tz` -> real instant (two passes handle DST edges).
+  function wallTimeToInstant(y, mo, d, h, mi, tz) {
+    const guess = Date.UTC(y, mo, d, h, mi);
+    const offsetAt = (ms) => {
+      const parts = new Date(ms).toLocaleString('en-US', { timeZone: tz, hour12: false });
+      const local = new Date(parts);
+      return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate(), local.getHours() % 24, local.getMinutes()) - ms;
+    };
+    let ms = guess - offsetAt(guess);
+    ms = guess - offsetAt(ms);
+    return new Date(ms);
+  }
+
+  function formatInZone(date, tz) {
+    return date.toLocaleString('en-US', {
+      timeZone: tz, weekday: 'short', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    });
+  }
+
+  function buildRequestMailto(title, notes) {
+    const day = selectionDate();
+    const dateLong = day.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const startStr = fmtMinutes(selection.startMin);
+    const endStr = fmtMinutes(selection.endMin);
+    const duration = formatDuration(selection.endMin - selection.startMin);
+    const subject = `Meeting request: ${title} — ${formatDateISO(day)} ${startStr}–${endStr} (${timeZone})`;
+
+    const lines = [
+      'Hello,',
+      '',
+      'I would like to request a meeting with you:',
+      '',
+      `Event: ${title}`,
+      `Date: ${dateLong}`,
+      `Time: ${startStr} – ${endStr} (${timeZone}), ${duration}`
+    ];
+    // Also spell the time out in the other relevant zone (owner's default vs the
+    // visitor's own), so neither side has to convert.
+    const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const otherTz = timeZone === defaultTimeZone ? localTz : defaultTimeZone;
+    if (otherTz && otherTz !== timeZone) {
+      const s = wallTimeToInstant(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(selection.startMin / 60), selection.startMin % 60, timeZone);
+      const e = new Date(s.getTime() + (selection.endMin - selection.startMin) * 60000);
+      lines.push(`      = ${formatInZone(s, otherTz)} – ${formatInZone(e, otherTz).split(', ').pop()} (${otherTz})`);
+    }
+    if (notes) lines.push('', 'Notes:', notes);
+    lines.push('', 'Best,', '');
+    return `mailto:${contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  }
+
+  function closeRequest() {
+    if (requestEl) requestEl.remove();
+    requestEl = null;
+  }
+
+  function positionRequest() {
+    if (!requestEl || !selectionEl || !shell) return;
+    const shellBox = shell.getBoundingClientRect();
+    const selBox = selectionEl.getBoundingClientRect();
+    const w = requestEl.offsetWidth;
+    const h = requestEl.offsetHeight;
+    const maxLeft = shell.clientWidth - w - 6;
+    let left = selBox.right - shellBox.left + 10;
+    if (left > maxLeft) left = selBox.left - shellBox.left - w - 10;
+    if (left < 6) left = Math.max(6, Math.min(maxLeft, selBox.left - shellBox.left + (selBox.width - w) / 2));
+    const fullHeight = Math.max(shell.clientHeight, container.offsetHeight);
+    const top = Math.max(6, Math.min(fullHeight - h - 6, selBox.top - shellBox.top));
+    requestEl.style.left = `${left}px`;
+    requestEl.style.top = `${top}px`;
+  }
+
+  function refreshRequestState() {
+    if (!requestEl || !selection) return;
+    const issues = selectionIssues();
+    const warn = requestEl.querySelector('.calendar-request-warn');
+    const msgs = [];
+    if (issues.past) msgs.push('This time has already passed.');
+    else if (issues.busy) msgs.push('Heads-up: this overlaps a busy slot.');
+    else if (issues.rest) msgs.push('This is outside my usual hours.');
+    if (selection.endMin <= selection.startMin) msgs.unshift('End time must be after the start time.');
+    warn.textContent = msgs.join(' ');
+    warn.hidden = !msgs.length;
+    const title = requestEl.querySelector('[name="title"]').value.trim();
+    requestEl.querySelector('.calendar-request-send').disabled =
+      !title || issues.past || selection.endMin <= selection.startMin;
+    const day = selectionDate();
+    requestEl.querySelector('.calendar-request-date').textContent =
+      day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    requestEl.querySelector('.calendar-request-duration').textContent =
+      selection.endMin > selection.startMin ? formatDuration(selection.endMin - selection.startMin) : '';
+  }
+
+  function openRequest() {
+    closeRequest();
+    if (!selection || !shell) return;
+    requestEl = document.createElement('form');
+    requestEl.className = 'calendar-request';
+    requestEl.setAttribute('role', 'dialog');
+    requestEl.setAttribute('aria-label', 'Request this time');
+    requestEl.noValidate = true;
+    requestEl.innerHTML =
+      '<div class="calendar-request-head">' +
+        '<span class="calendar-request-date"></span>' +
+        '<span class="calendar-request-tz"></span>' +
+        '<button type="button" class="calendar-request-close" aria-label="Cancel">&times;</button>' +
+      '</div>' +
+      '<div class="calendar-request-times">' +
+        '<input type="time" name="start" step="900" aria-label="Start time" required>' +
+        '<span class="calendar-request-dash">–</span>' +
+        '<input type="time" name="end" step="900" aria-label="End time" required>' +
+        '<span class="calendar-request-duration"></span>' +
+      '</div>' +
+      '<input type="text" name="title" class="calendar-request-title" placeholder="Event name" maxlength="120" autocomplete="off" required>' +
+      '<textarea name="notes" rows="2" placeholder="Notes (optional)" maxlength="1000"></textarea>' +
+      '<div class="calendar-request-warn" hidden></div>' +
+      '<div class="calendar-request-actions">' +
+        '<button type="button" class="calendar-request-cancel">Cancel</button>' +
+        '<button type="submit" class="calendar-request-send" disabled>Request by email</button>' +
+      '</div>';
+    shell.appendChild(requestEl);
+
+    requestEl.querySelector('.calendar-request-tz').textContent = timeZone;
+    requestEl.querySelector('[name="start"]').value = fmtMinutes(selection.startMin);
+    requestEl.querySelector('[name="end"]').value = fmtMinutes(Math.min(selection.endMin, 24 * 60 - 1));
+
+    const onTimeChange = () => {
+      const s = parseTimeInput(requestEl.querySelector('[name="start"]').value);
+      const e = parseTimeInput(requestEl.querySelector('[name="end"]').value);
+      if (s !== null) selection.startMin = s;
+      if (e !== null) selection.endMin = e === 0 ? 24 * 60 : e;
+      drawSelection();
+      refreshRequestState();
+      positionRequest();
+    };
+    requestEl.querySelector('[name="start"]').addEventListener('change', onTimeChange);
+    requestEl.querySelector('[name="end"]').addEventListener('change', onTimeChange);
+    requestEl.querySelector('[name="title"]').addEventListener('input', refreshRequestState);
+    requestEl.querySelector('.calendar-request-close').addEventListener('click', clearSelection);
+    requestEl.querySelector('.calendar-request-cancel').addEventListener('click', clearSelection);
+    requestEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    requestEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = requestEl.querySelector('[name="title"]').value.trim();
+      const notes = requestEl.querySelector('[name="notes"]').value.trim();
+      if (!title || requestEl.querySelector('.calendar-request-send').disabled) return;
+      window.location.href = buildRequestMailto(title, notes);
+      requestEl.classList.add('is-sent');
+      requestEl.querySelector('.calendar-request-send').textContent = 'Opening your mail app…';
+      setTimeout(clearSelection, 1600);
+    });
+
+    refreshRequestState();
+    positionRequest();
+    requestAnimationFrame(() => {
+      if (!requestEl) return;
+      requestEl.classList.add('is-visible');
+      requestEl.querySelector('[name="title"]').focus({ preventScroll: true });
+    });
+  }
+
+  function addRangeSelection(dayCols) {
+    closeRequest();
+    selection = null;
+    selectionEl = null;
+    selectionCols = dayCols;
+    if (!contactEmail) return;
+    container.classList.add('is-requestable');
+
     dayCols.forEach((col, dayIndex) => {
-      col.addEventListener('click', (e) => {
-        const rect = col.getBoundingClientRect();
-        const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-        const minutesFloat = (y / slotHeight) * 60;
-        const minutesRounded = Math.round(minutesFloat / 30) * 30;
-        const hour = startHour + Math.floor(minutesRounded / 60);
-        const minute = minutesRounded % 60;
+      col.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        // With the request form open, a press anywhere else on the calendar just
+        // dismisses it; the next press starts a new selection.
+        if (requestEl) {
+          e.preventDefault();
+          clearSelection();
+          return;
+        }
+        if (e.target.closest('.calendar-rest-block')) return;
+        const anchor = minutesAt(col, e.clientY, 'floor');
 
-        const dateObj = addDays(weekStart, dayIndex);
-        dateObj.setHours(hour, minute, 0, 0);
+        if (e.pointerType === 'touch') {
+          // Tap (no drag) selects an hour; dragging is left to page scrolling.
+          const x0 = e.clientX;
+          const y0 = e.clientY;
+          const onUp = (ev) => {
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
+            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) return;
+            selection = Object.assign({ dayIndex }, oneHourAt(Math.floor(anchor / 30) * 30));
+            drawSelection();
+            openRequest();
+          };
+          const onCancel = () => {
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
+          };
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onCancel);
+          return;
+        }
 
-        const link = buildMailtoLink(dateObj);
-        window.location.href = link;
+        e.preventDefault();
+        closeRequest();
+        let dragged = false;
+        selection = { dayIndex, startMin: anchor, endMin: Math.min(endHour * 60, anchor + SNAP_MINUTES) };
+        drawSelection();
+        col.classList.add('is-selecting');
+
+        const onMove = (ev) => {
+          const m = minutesAt(col, ev.clientY, 'round');
+          if (!dragged && Math.abs(m - anchor) < SNAP_MINUTES) return;
+          dragged = true;
+          const a = Math.min(anchor, m);
+          const b = Math.max(anchor + SNAP_MINUTES, m);
+          selection.startMin = a;
+          selection.endMin = Math.min(endHour * 60, Math.max(b, a + SNAP_MINUTES));
+          drawSelection();
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          col.classList.remove('is-selecting');
+          if (!dragged) Object.assign(selection, oneHourAt(Math.floor(anchor / 30) * 30));
+          drawSelection();
+          openRequest();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
       });
     });
   }
+
+  if (container.addEventListener) {
+    container.addEventListener('scroll', positionRequest, { passive: true });
+  }
+  window.addEventListener('resize', positionRequest);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (selection || requestEl)) clearSelection();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!selection) return;
+    if (shell && shell.contains(e.target)) return;
+    clearSelection();
+  });
 
   function renderEvents(weekStart, dayCols, options) {
     const showRestBlocks = Boolean(options && options.showRestBlocks);
@@ -945,12 +1250,27 @@
   let zonedEventsTimeZone = '';
   let isLoadingCalendar = false;
 
+  function updateWeekLabel(weekStart) {
+    const label = document.getElementById('calendarWeekLabel');
+    if (!label) return;
+    const end = addDays(weekStart, 6);
+    const opts = { month: 'short', day: 'numeric' };
+    const a = weekStart.toLocaleDateString('en-US', opts);
+    const b = end.getMonth() === weekStart.getMonth()
+      ? String(end.getDate())
+      : end.toLocaleDateString('en-US', opts);
+    label.textContent = `${a} – ${b}, ${end.getFullYear()}`;
+  }
+
   function hasEventsInWeek(weekStart) {
     const weekEnd = addDays(weekStart, 7);
     return getEventsInRange(weekStart.getTime(), weekEnd.getTime()).length > 0;
   }
 
   function updatePrevButton(weekStart) {
+    updateWeekLabel(weekStart);
+    const todayBtn = document.getElementById('calendarTodayBtn');
+    if (todayBtn) todayBtn.disabled = isLoadingCalendar || weekOffset === 0;
     const prevBtn = document.getElementById('calendarPrevBtn');
     if (!prevBtn) return;
     if (isLoadingCalendar) {
@@ -982,7 +1302,7 @@
     currentDayCols = dayCols;
     renderEvents(weekStart, dayCols, { showRestBlocks: viewExpanded });
     renderNowIndicator(weekStart, dayCols);
-    addClickToEmail(dayCols, weekStart);
+    addRangeSelection(dayCols);
     updatePrevButton(weekStart);
     updateNextButton(weekStart);
   }
@@ -1061,6 +1381,14 @@
   const prevBtn = document.getElementById('calendarPrevBtn');
   const nextBtn = document.getElementById('calendarNextBtn');
   const tzToggle = document.getElementById('calendarTzToggle');
+  const todayBtn = document.getElementById('calendarTodayBtn');
+  if (todayBtn) {
+    todayBtn.addEventListener('click', () => {
+      ensureInit();
+      if (isLoadingCalendar || weekOffset === 0) return;
+      renderWeek(0);
+    });
+  }
   if (prevBtn) {
     prevBtn.addEventListener('click', () => {
       ensureInit();
@@ -1105,53 +1433,95 @@
   }, 60000);
 })();
 
-// Calendar expand/collapse
+// Calendar: lazy load, collapsed preview that expands on interaction, full-day toggle
 (function () {
   const container = document.getElementById('weeklyCalendar');
+  const shell = document.getElementById('calendarShell');
   const btn = document.getElementById('calendarToggleBtn');
   const options = document.getElementById('calendarOptions');
-  if (!container || !btn) return;
+  if (!container || typeof window.initWeeklyCalendar !== 'function') return;
 
-  const hiddenClass = 'is-hidden';
-  const expandedClass = 'is-expanded';
-  const collapsedClass = 'is-collapsed';
-  let visible = !container.classList.contains(hiddenClass);
-  let expanded = container.classList.contains(expandedClass);
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let fullDay = false;
 
-  function syncText() {
-    if (!visible) {
-      btn.textContent = 'Click to view calendar';
-    } else {
-      btn.textContent = expanded ? 'Collapse calendar' : 'Expand calendar';
-    }
+  container.classList.remove('is-hidden');
+  container.classList.add('is-collapsed');
+  if (options) options.classList.remove('is-hidden');
+
+  // Load the calendar when it scrolls near the viewport (no click needed).
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        io.disconnect();
+        window.initWeeklyCalendar();
+      }
+    }, { rootMargin: '300px 0px' });
+    io.observe(shell || container);
+  } else {
+    window.initWeeklyCalendar();
   }
 
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-
-    if (!visible) {
-      visible = true;
-      expanded = false;
-      container.classList.remove(hiddenClass);
-      container.classList.add(collapsedClass);
-      container.classList.remove(expandedClass);
-      if (options) options.classList.remove(hiddenClass);
-      window.initWeeklyCalendar();
-      if (typeof window.setWeeklyCalendarExpanded === 'function') {
-        window.setWeeklyCalendarExpanded(false);
-      }
-      syncText();
+  // Same idea as the homepage map: start short, grow smoothly on the first real
+  // interaction (press, tap, keyboard focus, or using the controls).
+  function expandShell() {
+    if (!shell || !shell.classList.contains('is-collapsible') || shell.classList.contains('is-expanded')) return;
+    const from = shell.getBoundingClientRect().height;
+    const to = container.offsetHeight;
+    shell.classList.add('is-expanded');
+    if (reduceMotion || to <= from) {
+      shell.classList.add('is-open');
       return;
     }
+    shell.style.height = `${from}px`;
+    shell.getBoundingClientRect(); // commit the start height before animating
+    shell.style.height = `${to}px`;
+    const done = (e) => {
+      if (e && (e.target !== shell || e.propertyName !== 'height')) return;
+      shell.removeEventListener('transitionend', done);
+      shell.style.height = '';
+      shell.classList.add('is-open');
+    };
+    shell.addEventListener('transitionend', done);
+    setTimeout(done, 900);
+  }
+  window.expandWeeklyCalendar = expandShell;
 
-    expanded = !expanded;
-    container.classList.toggle(expandedClass, expanded);
-    container.classList.toggle(collapsedClass, !expanded);
-    if (typeof window.setWeeklyCalendarExpanded === 'function') {
-      window.setWeeklyCalendarExpanded(expanded);
-    }
-    syncText();
+  if (shell) {
+    // While collapsed, the first press only expands the calendar: it is stopped
+    // here (capture phase) so it doesn't also start a time selection.
+    shell.addEventListener('pointerdown', (e) => {
+      if (!shell.classList.contains('is-collapsible') || shell.classList.contains('is-expanded')) return;
+      expandShell();
+      e.stopPropagation();
+      if (e.pointerType !== 'touch') e.preventDefault();
+    }, true);
+    shell.addEventListener('focusin', expandShell);
+  }
+  ['calendarPrevBtn', 'calendarNextBtn', 'calendarTodayBtn', 'calendarTzToggle'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', expandShell);
   });
+
+  function syncText() {
+    if (btn) btn.textContent = fullDay ? 'Working hours only' : 'Show full day';
+  }
+
+  if (btn) {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      expandShell();
+      fullDay = !fullDay;
+      container.classList.toggle('is-expanded', fullDay);
+      container.classList.toggle('is-collapsed', !fullDay);
+      if (typeof window.setWeeklyCalendarExpanded === 'function') {
+        window.setWeeklyCalendarExpanded(fullDay);
+      }
+      // In the 24-hour view, start scrolled to the morning.
+      const slot = parseFloat(getComputedStyle(container).getPropertyValue('--slot-height')) || 60;
+      container.scrollTop = fullDay ? 8 * slot : 0;
+      syncText();
+    });
+  }
 
   syncText();
 })();
