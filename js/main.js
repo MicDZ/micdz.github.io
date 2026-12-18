@@ -664,9 +664,26 @@
     return out;
   }
 
+  // Phones show 3 days (starting today, paged 3 at a time); wider screens a week.
+  const narrowQuery = window.matchMedia ? window.matchMedia('(max-width: 600px)') : null;
+  function daysInView() {
+    return narrowQuery && narrowQuery.matches ? 3 : 7;
+  }
+
+  function viewStartFor(offset) {
+    const today = toZonedDate(new Date());
+    today.setHours(0, 0, 0, 0);
+    if (daysInView() === 7) return addDays(startOfWeek(today), offset * 7);
+    return addDays(today, offset * 3);
+  }
+
   function buildCalendarShell(weekStart) {
     container.innerHTML = '';
     container.classList.remove('is-loading');
+    const numDays = daysInView();
+    container.style.setProperty('--days', numDays);
+    const todayBtn = document.getElementById('calendarTodayBtn');
+    if (todayBtn) todayBtn.textContent = numDays === 7 ? 'This week' : 'Today';
 
     const header = document.createElement('div');
     header.className = 'calendar-header';
@@ -677,7 +694,7 @@
     const today = toZonedDate(new Date());
     today.setHours(0, 0, 0, 0);
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < numDays; i++) {
       const day = addDays(weekStart, i);
       day.setHours(0, 0, 0, 0);
       const cell = document.createElement('div');
@@ -685,7 +702,7 @@
       if (day.getTime() === today.getTime()) {
         cell.classList.add('is-today');
       }
-      cell.innerHTML = `${dayNames[i]}<span class="day-date">${formatDate(day)}</span>`;
+      cell.innerHTML = `${dayNames[(day.getDay() + 6) % 7]}<span class="day-date">${formatDate(day)}</span>`;
       header.appendChild(cell);
     }
     container.appendChild(header);
@@ -704,7 +721,7 @@
     body.appendChild(timeCol);
 
     const dayCols = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < numDays; i++) {
       const col = document.createElement('div');
       col.className = 'day-col';
       col.dataset.day = String(i);
@@ -719,7 +736,7 @@
   function renderLoadingWeek(offset) {
     weekOffset = offset;
     applyTimeConfig();
-    const weekStart = addDays(startOfWeek(toZonedDate(new Date())), weekOffset * 7);
+    const weekStart = viewStartFor(weekOffset);
     const dayCols = buildCalendarShell(weekStart);
     const labels = ['Busy Window', 'Focus Block', 'Meeting', 'Reserved', 'Deep Work', 'Office Hour'];
 
@@ -790,7 +807,16 @@
    * with everything filled in. */
 
   const SNAP_MINUTES = 15;
-  const contactEmail = (container.dataset.contactEmail || '').trim();
+  // The address is stored reversed + base64 (data-contact) so it isn't sitting
+  // in the HTML as plain text for scrapers; it is only decoded here.
+  const contactEmail = (() => {
+    try {
+      const enc = (container.dataset.contact || '').trim();
+      return enc ? atob(enc.split('').reverse().join('')).trim() : '';
+    } catch (_) {
+      return '';
+    }
+  })();
   const shell = document.getElementById('calendarShell');
   let selection = null;   // { dayIndex, startMin, endMin } minutes from local midnight
   let selectionEl = null;
@@ -1000,7 +1026,7 @@
       '<div class="calendar-request-warn" hidden></div>' +
       '<div class="calendar-request-actions">' +
         '<button type="button" class="calendar-request-cancel">Cancel</button>' +
-        '<button type="submit" class="calendar-request-send" disabled>Request by email</button>' +
+        '<button type="submit" class="calendar-request-send" disabled>Request by email &rarr;</button>' +
       '</div>';
     shell.appendChild(requestEl);
 
@@ -1131,7 +1157,7 @@
 
   function renderEvents(weekStart, dayCols, options) {
     const showRestBlocks = Boolean(options && options.showRestBlocks);
-    const weekEnd = addDays(weekStart, 7);
+    const weekEnd = addDays(weekStart, daysInView());
     const weekStartMs = weekStart.getTime();
     const weekEndMs = weekEnd.getTime();
     const visible = getEventsInRange(weekStartMs, weekEndMs);
@@ -1141,7 +1167,7 @@
     for (const ev of visible) {
       if (ev.isRest && !showRestBlocks) continue;
 
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < dayCols.length; i++) {
         let bounds = dayBounds[i];
         if (!bounds) {
           const dayStart = addDays(weekStart, i);
@@ -1219,11 +1245,11 @@
     clearNowIndicators(dayCols);
 
     const now = toZonedDate(new Date());
-    const weekEnd = addDays(weekStart, 7);
+    const weekEnd = addDays(weekStart, dayCols.length);
     if (now < weekStart || now >= weekEnd) return;
 
     const dayIndex = Math.floor((now - weekStart) / 86400000);
-    if (dayIndex < 0 || dayIndex > 6) return;
+    if (dayIndex < 0 || dayIndex >= dayCols.length) return;
 
     const dayStart = addDays(weekStart, dayIndex);
     dayStart.setHours(startHour, 0, 0, 0);
@@ -1253,7 +1279,7 @@
   function updateWeekLabel(weekStart) {
     const label = document.getElementById('calendarWeekLabel');
     if (!label) return;
-    const end = addDays(weekStart, 6);
+    const end = addDays(weekStart, daysInView() - 1);
     const opts = { month: 'short', day: 'numeric' };
     const a = weekStart.toLocaleDateString('en-US', opts);
     const b = end.getMonth() === weekStart.getMonth()
@@ -1263,7 +1289,7 @@
   }
 
   function hasEventsInWeek(weekStart) {
-    const weekEnd = addDays(weekStart, 7);
+    const weekEnd = addDays(weekStart, daysInView());
     return getEventsInRange(weekStart.getTime(), weekEnd.getTime()).length > 0;
   }
 
@@ -1277,7 +1303,7 @@
       prevBtn.disabled = true;
       return;
     }
-    const prevWeekStart = addDays(weekStart, -7);
+    const prevWeekStart = addDays(weekStart, -daysInView());
     const hasPrev = hasEventsInWeek(prevWeekStart);
     prevBtn.disabled = !hasPrev;
   }
@@ -1289,14 +1315,14 @@
       nextBtn.disabled = true;
       return;
     }
-    const nextWeekStart = addDays(weekStart, 7);
+    const nextWeekStart = addDays(weekStart, daysInView());
     const hasNext = hasEventsInWeek(nextWeekStart);
     nextBtn.disabled = !hasNext;
   }
 
   function renderWeek(offset) {
     weekOffset = offset;
-    const weekStart = addDays(startOfWeek(toZonedDate(new Date())), weekOffset * 7);
+    const weekStart = viewStartFor(weekOffset);
     const dayCols = buildCalendarShell(weekStart);
     currentWeekStart = weekStart;
     currentDayCols = dayCols;
@@ -1408,10 +1434,23 @@
   if (tzToggle) {
     tzToggle.addEventListener('change', () => {
       useLocalTimeZone = tzToggle.checked;
+      const label = tzToggle.parentNode && tzToggle.parentNode.querySelector('.calendar-tz-text');
+      if (label) label.textContent = useLocalTimeZone ? 'Use default time zone' : 'Use my time zone';
       ensureInit();
       applyTimeConfig();
       renderWeek(weekOffset);
     });
+  }
+
+  if (narrowQuery) {
+    const onViewportChange = () => {
+      if (!initStarted) return;
+      weekOffset = 0;
+      if (isLoadingCalendar) renderLoadingWeek(0);
+      else renderWeek(0);
+    };
+    if (narrowQuery.addEventListener) narrowQuery.addEventListener('change', onViewportChange);
+    else if (narrowQuery.addListener) narrowQuery.addListener(onViewportChange);
   }
 
   window.initWeeklyCalendar = ensureInit;

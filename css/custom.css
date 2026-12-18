@@ -371,7 +371,7 @@
 
         .photo-map .pm-me-label {
             fill: #1f6f33;
-            font: 600 11px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: italic 600 12px/1 "Times New Roman", "Noto Serif SC", serif;
             paint-order: stroke;
             stroke: rgba(255, 255, 255, .9);
             stroke-width: 3px;
@@ -409,7 +409,7 @@
             border: 0;
             background: none;
             color: #4a4945;
-            font: 400 18px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: 400 18px/1 "Times New Roman", "Noto Serif SC", serif;
             cursor: pointer;
         }
 
@@ -430,7 +430,7 @@
             justify-content: center;
             background: rgba(42, 42, 40, .35);
             color: #fff;
-            font: 500 15px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: 400 17px/1.4 "Times New Roman", "Noto Serif SC", serif;
             opacity: 0;
             transition: opacity .25s ease;
             pointer-events: none;
@@ -458,7 +458,7 @@
             border-radius: 6px;
             background: rgba(32, 32, 30, .88);
             color: #fff;
-            font: 500 12.5px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: 400 14px/1.35 "Times New Roman", "Noto Serif SC", serif;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -623,7 +623,7 @@
 
         .pm-card-place {
             color: #2a2a28;
-            font: 600 13.5px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: 700 15px/1.3 "Times New Roman", "Noto Serif SC", serif;
         }
 
         .pm-card-sub {
@@ -632,7 +632,7 @@
             gap: 8px;
             margin-top: 3px;
             color: #8a8984;
-            font: 400 12px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+            font: 400 13.5px/1.3 "Times New Roman", "Noto Serif SC", serif;
         }
 
         .pm-card-count {
@@ -786,7 +786,6 @@
         }
 
         .home-photos-all {
-            font-size: .9em;
             white-space: nowrap;
         }
 
@@ -1319,69 +1318,71 @@
     }
 
     /* ---------- calendar controls ----------
-       Segmented week switcher, date range, and an iOS-style switch for the
-       time zone; same system font / greys as the photo map controls. */
+       Plain serif text links, same underline style as "Click to view all";
+       no button chrome. */
     .calendar-options {
-        font: 400 13px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-        color: #4a4945;
-    }
-
-    .calendar-options {
-        gap: 10px 14px;
+        align-items: baseline;
+        gap: 6px 18px;
+        color: #333;
     }
 
     .calendar-navs {
         display: inline-flex;
-        overflow: hidden;
-        border: 1px solid #e2e0dc;
-        border-radius: 8px;
-        background: #fbfaf8;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+        align-items: baseline;
+        gap: 6px;
+    }
+
+    .calendar-nav,
+    .calendar-tz-text {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-decoration: underline;
+        text-decoration-color: #000;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.25em;
+        cursor: pointer;
+        transition: color .2s ease, text-decoration-color .2s ease, text-decoration-thickness .2s ease;
+    }
+
+    /* Undo the base theme's button styling (height, letter-spacing, weight). */
+    .calendar-nav,
+    .calendar-request-actions button {
+        height: auto;
+        line-height: inherit;
+        letter-spacing: normal;
+        text-transform: none;
+        white-space: nowrap;
     }
 
     .calendar-nav {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 30px;
-        height: 30px;
-        margin: 0;
-        padding: 0 8px;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        color: #4a4945;
-        font: 500 12.5px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-        cursor: pointer;
-        transition: background .15s ease, color .15s ease;
+        font-weight: 400;
     }
 
-    .calendar-nav + .calendar-nav {
-        border-left: 1px solid #e2e0dc;
-    }
-
-    .calendar-nav-today {
-        padding: 0 11px;
-    }
-
-    .calendar-nav:hover:not(:disabled) {
-        background: #efeee9;
-        color: #2a2a28;
-    }
-
-    .calendar-nav:focus-visible {
-        outline: 2px solid rgba(200, 66, 59, .45);
-        outline-offset: -2px;
+    .calendar-nav:hover:not(:disabled),
+    .calendar-nav:focus-visible,
+    .calendar-tz-toggle:hover .calendar-tz-text,
+    .calendar-tz-toggle input:focus-visible + .calendar-tz-text {
+        color: #111;
+        text-decoration-thickness: 2px;
+        outline: none;
     }
 
     .calendar-nav:disabled {
-        color: #b9b7b1;
+        color: #aaa;
+        text-decoration: none;
         cursor: default;
     }
 
+    .calendar-nav-sep {
+        color: #aaa;
+    }
+
     .calendar-week-label {
-        color: #2a2a28;
-        font-weight: 600;
+        color: #666;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
@@ -1389,9 +1390,7 @@
     .calendar-tz-toggle {
         position: relative;
         display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        color: #4a4945;
+        align-items: baseline;
         cursor: pointer;
         -webkit-user-select: none;
         user-select: none;
@@ -1405,45 +1404,6 @@
         margin: 0;
         opacity: 0;
         pointer-events: none;
-    }
-
-    .calendar-switch {
-        position: relative;
-        flex: 0 0 auto;
-        width: 30px;
-        height: 18px;
-        border-radius: 999px;
-        background: #dcdad5;
-        transition: background .2s ease;
-    }
-
-    .calendar-switch::after {
-        content: "";
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: #fff;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
-        transition: transform .2s cubic-bezier(.3, .7, .4, 1);
-    }
-
-    .calendar-tz-toggle input:checked + .calendar-switch {
-        background: #c8423b;
-    }
-
-    .calendar-tz-toggle input:checked + .calendar-switch::after {
-        transform: translateX(12px);
-    }
-
-    .calendar-tz-toggle input:focus-visible + .calendar-switch {
-        box-shadow: 0 0 0 3px rgba(200, 66, 59, .25);
-    }
-
-    .calendar-tz-toggle:hover .calendar-switch {
-        filter: brightness(.96);
     }
 
     @media (max-width: 600px) {
@@ -1533,7 +1493,7 @@
         border-radius: 4px;
         background: #c8423b;
         color: #fff;
-        font: 600 11px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font: 600 12px/1.5 "Times New Roman", "Noto Serif SC", serif;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
     }
@@ -1554,7 +1514,7 @@
         border-radius: 12px;
         background: #fbfaf8;
         box-shadow: 0 14px 36px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .08);
-        font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        font: 400 15px/1.4 "Times New Roman", "Noto Serif SC", serif;
         color: #2a2a28;
         opacity: 0;
         transform: translateY(4px) scale(.98);
@@ -1682,44 +1642,51 @@
         gap: 8px;
     }
 
+    .calendar-request-actions {
+        align-items: baseline;
+        gap: 16px;
+    }
+
     .calendar-request-actions button {
-        height: 30px;
-        padding: 0 12px;
-        border-radius: 7px;
-        font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #333;
+        font: inherit;
+        text-decoration: underline;
+        text-decoration-color: currentColor;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.25em;
         cursor: pointer;
-        transition: background .15s ease, opacity .15s ease;
+        transition: color .2s ease, text-decoration-thickness .2s ease;
+    }
+
+    .calendar-request-actions button:hover:not(:disabled),
+    .calendar-request-actions button:focus-visible {
+        color: #111;
+        text-decoration-thickness: 2px;
+        outline: none;
     }
 
     .calendar-request-cancel {
-        border: 1px solid #dcdad5;
-        background: #fff;
-        color: #4a4945;
-    }
-
-    .calendar-request-cancel:hover {
-        background: #f3f2ee;
+        color: #777 !important;
     }
 
     .calendar-request-send {
-        border: 1px solid #c8423b;
-        background: #c8423b;
-        color: #fff;
-    }
-
-    .calendar-request-send:hover:not(:disabled) {
-        background: #b0322c;
+        font-weight: 700 !important;
+        color: #b0322c !important;
     }
 
     .calendar-request-send:disabled {
-        opacity: .45;
+        color: #bbb !important;
+        text-decoration: none;
         cursor: not-allowed;
     }
 
     .calendar-request.is-sent .calendar-request-send {
-        opacity: 1;
-        background: #2e7d4f;
-        border-color: #2e7d4f;
+        color: #2e7d4f !important;
+        text-decoration: none;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1738,7 +1705,7 @@
 
     .calendar-header {
         display: grid;
-        grid-template-columns: 72px repeat(7, minmax(110px, 1fr));
+        grid-template-columns: 72px repeat(var(--days, 7), minmax(110px, 1fr));
         background: #f6f6f6;
         border-bottom: 1px solid #e5e5e5;
         margin-top: 6px;
@@ -1770,7 +1737,7 @@
 
     .calendar-body {
         display: grid;
-        grid-template-columns: 72px repeat(7, minmax(110px, 1fr));
+        grid-template-columns: 72px repeat(var(--days, 7), minmax(110px, 1fr));
         min-width: max-content;
     }
 
@@ -1974,10 +1941,11 @@
     @media (max-width: 700px) {
         .calendar-header,
         .calendar-body {
-            grid-template-columns: 60px repeat(7, minmax(120px, 1fr));
+            grid-template-columns: 52px repeat(var(--days, 7), minmax(0, 1fr));
+            min-width: 0;
         }
         .calendar-loading-overlay {
-            left: 60px;
+            left: 52px;
         }
         .time-slot {
             font-size: 0.8rem;
@@ -2373,55 +2341,52 @@ span {
     font-family: inherit;
 }
 
+/* Home quote: wraps into balanced lines, with the quote marks hugging the
+   text instead of floating at the box corners. */
+.home-quote {
+    margin: 1.4em auto 1.6em;
+    padding: 0;
+    max-width: 46em;
+    text-align: center;
+}
+
 .handwritten-quote {
+    margin: 0;
+    padding: 0 1em;
+    border: 0;
+    background: none;
+    box-shadow: none;
     font-family: 'Caveat', cursive;
     font-style: italic;
     font-size: clamp(1.45rem, 2vw, 1.8rem);
     font-weight: 600;
-    line-height: 1.2;
-    margin: 0;
-    padding: 0 3.1rem;
-    text-align: center;
-    white-space: nowrap;
-}
-
-.home-quote {
-    position: relative;
-    width: fit-content;
-    max-width: 100%;
-    margin: 1.5em auto;
-    min-height: 4.5rem;
+    line-height: 1.25;
+    color: #333;
+    text-wrap: balance;
 }
 
 .home-quote-mark {
-    position: absolute;
     font-family: 'Caveat', cursive;
-    font-size: 2rem;
+    font-size: 1.35em;
     font-weight: 700;
-    line-height: 1;
+    line-height: 0;
+    color: #999;
+    vertical-align: -0.12em;
 }
 
-.home-quote-mark-open {
-    top: -0.25rem;
-    left: 0.5rem;
+.home-quote-mark:first-child {
+    margin-right: 0.12em;
 }
 
-.home-quote-mark-close {
-    right: 0.5rem;
-    bottom: -0.35rem;
+.home-quote-mark:last-child {
+    margin-left: 0.08em;
 }
 
-@media (max-width: 760px) {
-    .home-quote {
-        width: 100%;
-        margin-right: 0;
-        margin-left: 0;
-        transform: none;
-    }
-
-    .handwritten-quote {
-        padding: 0 2rem;
-        white-space: normal;
+/* Times New Roman has a small x-height: one step larger on wide screens.
+   (html body: beats the theme's later-loaded main.css `body` rule.) */
+@media (min-width: 1100px) {
+    html body {
+        font-size: 1.7rem;
     }
 }
 
